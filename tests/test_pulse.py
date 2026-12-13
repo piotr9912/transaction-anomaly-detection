@@ -1,6 +1,8 @@
 import json
+import multiprocessing
 import tempfile
 import unittest
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -8,6 +10,12 @@ from pulse.__main__ import write
 from pulse.data import FEATURES, features, generate
 from pulse.tracking import client, log
 from pulse.train import calibrate, metrics, train
+
+
+def tracking_roundtrip(result, folder):
+    ids = log(result, folder)
+    db = client(folder)
+    return ids, {k: db.get_run(i) for k, i in ids.items()}
 
 
 class Features(unittest.TestCase):
@@ -107,11 +115,13 @@ class Pipeline(unittest.TestCase):
             )
 
     def test_tracking(self):
-        ids = log(self.result, self.out)
-        db = client(self.out)
+        # MLflow caches SQL connections. Exit the worker before Windows deletes the DB.
+        with ProcessPoolExecutor(
+            max_workers=1, mp_context=multiprocessing.get_context("spawn")
+        ) as pool:
+            ids, runs = pool.submit(tracking_roundtrip, self.result, self.out).result()
         self.assertEqual(len(set(ids.values())), 2)
-        for k, i in ids.items():
-            run = db.get_run(i)
+        for k, run in runs.items():
             self.assertEqual(run.info.status, "FINISHED")
             self.assertEqual(
                 run.data.metrics["test_tp"], self.result["models"][k]["test"]["tp"]
