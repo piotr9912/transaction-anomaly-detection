@@ -1,0 +1,6 @@
+scikit-learn>=1.7,<2
+numpy>=2,<3
+shap>=0.50,<1
+mlflow-skinny>=3.3,<4
+sqlalchemy>=2,<3
+alembic>=1.14,<2
